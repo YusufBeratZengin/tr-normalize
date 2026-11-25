@@ -1,0 +1,84 @@
+from __future__ import annotations
+
+import io
+import subprocess
+import sys
+from collections.abc import Callable, Sequence
+
+import pytest
+
+from tr_normalize.cli import main
+
+RunModuleCli = Callable[[Sequence[str], bytes], subprocess.CompletedProcess[bytes]]
+
+NOT_UTF8 = b"tr-normalize: error: stdin is not valid UTF-8; recode the input as UTF-8 and retry.\n"
+
+
+def test_cli_empty_stdin_has_no_phantom_records(run_module_cli: RunModuleCli) -> None:
+    for command in ("sort", "slug"):
+        empty = run_module_cli([command], b"")
+        assert (empty.returncode, empty.stdout, empty.stderr) == (0, b"", b""), command
+        one_line = run_module_cli([command], b"\n")
+        assert (one_line.returncode, one_line.stdout, one_line.stderr) == (0, b"\n", b""), command
+    explicit_empty_arg = run_module_cli(["slug", ""], b"")
+    assert (explicit_empty_arg.returncode, explicit_empty_arg.stdout) == (0, b"\n")
+
+
+def test_cli_stdin_crlf_decoded_as_utf8(run_module_cli: RunModuleCli) -> None:
+    result = run_module_cli(["lower"], "IĞDIR\r\nİZMİR\r\n".encode())
+    assert result.returncode == 0
+    assert result.stdout == b"\xc4\xb1\xc4\x9fd\xc4\xb1r\nizmir\n"
+    assert result.stderr == b""
+
+
+def test_cli_rejects_invalid_utf8_stdin(run_module_cli: RunModuleCli) -> None:
+    for command in ("lower", "upper", "title", "casefold", "ascii", "clean", "sort", "slug"):
+        result = run_module_cli([command], b"\xff")
+        assert result.returncode == 2, command
+        assert result.stdout == b"", command
+        assert result.stderr.replace(b"\r\n", b"\n") == NOT_UTF8, command
+        assert b"Traceback" not in result.stderr, command
+
+
+class _FailingStdin(io.StringIO):
+    def __init__(self, exc: OSError) -> None:
+        super().__init__("")
+        self._exc = exc
+
+    def read(self, size: int | None = -1) -> str:
+        raise self._exc
+
+
+READ_ERROR_CASES = [
+    (
+        FileNotFoundError(2, "No such file or directory"),
+        "stdin source not found; check the input redirection and retry.",
+    ),
+    (
+        IsADirectoryError(21, "Is a directory"),
+        "stdin source is a directory; redirect a regular file instead.",
+    ),
+    (
+        PermissionError(13, "Permission denied"),
+        "permission denied reading stdin; check read permissions and retry.",
+    ),
+    (
+        OSError(5, "Input/output error"),
+        "cannot read stdin; check the input stream and retry.",
+    ),
+]
+
+
+@pytest.mark.parametrize(("exc", "diagnosis"), READ_ERROR_CASES)
+def test_cli_reports_stdin_read_errors(
+    exc: OSError,
+    diagnosis: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(sys, "stdin", _FailingStdin(exc))
+    code = main(["sort"])
+    captured = capsys.readouterr()
+    assert code == 2
+    assert captured.out == ""
+    assert captured.err == f"tr-normalize: error: {diagnosis}\n"

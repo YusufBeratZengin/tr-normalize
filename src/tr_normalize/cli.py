@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Callable, Sequence
+from typing import TextIO
 
 from . import __version__
 from .case import tr_casefold, tr_lower, tr_title, tr_upper
@@ -53,11 +54,30 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _read_stdin() -> str:
+def _utf8_stdin() -> TextIO:
     stream = sys.stdin
     if hasattr(stream, "reconfigure"):
-        stream.reconfigure(encoding="utf-8")
-    return stream.read()
+        stream.reconfigure(encoding="utf-8", errors="strict", newline=None)
+    return stream
+
+
+def _error(message: str) -> None:
+    sys.stderr.write(f"tr-normalize: error: {message}\n")
+
+
+def _stdin_error(exc: UnicodeDecodeError | OSError) -> int:
+    if isinstance(exc, UnicodeDecodeError):
+        message = "stdin is not valid UTF-8; recode the input as UTF-8 and retry."
+    elif isinstance(exc, FileNotFoundError):
+        message = "stdin source not found; check the input redirection and retry."
+    elif isinstance(exc, IsADirectoryError):
+        message = "stdin source is a directory; redirect a regular file instead."
+    elif isinstance(exc, PermissionError):
+        message = "permission denied reading stdin; check read permissions and retry."
+    else:
+        message = "cannot read stdin; check the input stream and retry."
+    _error(message)
+    return 2
 
 
 def _write(text: str) -> None:
@@ -70,9 +90,17 @@ def _write(text: str) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the CLI and return the process exit code."""
     args = _build_parser().parse_args(argv)
-    from_args = bool(args.text)
-    raw = " ".join(args.text) if from_args else _read_stdin()
     command: str = args.command
+    from_args = bool(args.text)
+    if from_args:
+        raw = " ".join(args.text)
+    else:
+        try:
+            raw = _utf8_stdin().read()
+        except (UnicodeDecodeError, OSError) as exc:
+            return _stdin_error(exc)
+        if raw == "" and command in ("sort", "slug"):
+            return 0
 
     if command in _SIMPLE:
         result = _SIMPLE[command](raw)
