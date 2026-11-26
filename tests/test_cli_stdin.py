@@ -65,6 +65,20 @@ class _FailingStdin(io.StringIO):
         raise self._exc
 
 
+class _FailingBuffer(io.BytesIO):
+    def __init__(self, exc: OSError) -> None:
+        super().__init__(b"")
+        self._exc = exc
+
+    def read1(self, size: int | None = -1) -> bytes:
+        raise self._exc
+
+
+class _FailingBinaryStdin:
+    def __init__(self, exc: OSError) -> None:
+        self.buffer = _FailingBuffer(exc)
+
+
 READ_ERROR_CASES = [
     (
         FileNotFoundError(2, "No such file or directory"),
@@ -94,6 +108,21 @@ def test_cli_reports_stdin_read_errors(
 ) -> None:
     monkeypatch.setattr(sys, "stdin", _FailingStdin(exc))
     code = main(["sort"])
+    captured = capsys.readouterr()
+    assert code == 2
+    assert captured.out == ""
+    assert captured.err == f"tr-normalize: error: {diagnosis}\n"
+
+
+@pytest.mark.parametrize(("exc", "diagnosis"), READ_ERROR_CASES)
+def test_clean_lines_reports_stdin_read_errors(
+    exc: OSError,
+    diagnosis: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(sys, "stdin", _FailingBinaryStdin(exc))
+    code = main(["clean", "--lines"])
     captured = capsys.readouterr()
     assert code == 2
     assert captured.out == ""
