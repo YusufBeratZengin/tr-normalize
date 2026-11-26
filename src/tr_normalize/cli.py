@@ -57,7 +57,7 @@ def _build_parser() -> argparse.ArgumentParser:
 def _utf8_stdin() -> TextIO:
     stream = sys.stdin
     if hasattr(stream, "reconfigure"):
-        stream.reconfigure(encoding="utf-8", errors="strict", newline=None)
+        stream.reconfigure(encoding="utf-8", errors="strict")
     return stream
 
 

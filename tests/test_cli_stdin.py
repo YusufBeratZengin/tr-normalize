@@ -27,8 +27,24 @@ def test_cli_empty_stdin_has_no_phantom_records(run_module_cli: RunModuleCli) ->
 def test_cli_stdin_crlf_decoded_as_utf8(run_module_cli: RunModuleCli) -> None:
     result = run_module_cli(["lower"], "IĞDIR\r\nİZMİR\r\n".encode())
     assert result.returncode == 0
-    assert result.stdout == b"\xc4\xb1\xc4\x9fd\xc4\xb1r\nizmir\n"
+    line_sep = b"\n" if sys.platform == "win32" else b"\r\n"
+    assert result.stdout == b"\xc4\xb1\xc4\x9fd\xc4\xb1r" + line_sep + b"izmir" + line_sep
     assert result.stderr == b""
+
+
+def test_cli_bulk_stdin_preserves_native_newline_policy(run_module_cli: RunModuleCli) -> None:
+    lf = run_module_cli(["lower"], b"A\n")
+    assert (lf.returncode, lf.stdout, lf.stderr) == (0, b"a\n", b"")
+
+    native_cr = b"a\n" if sys.platform == "win32" else b"a\r"
+    cr = run_module_cli(["lower"], b"A\r")
+    assert (cr.returncode, cr.stdout, cr.stderr) == (0, native_cr, b"")
+
+    broken = run_module_cli(["lower"], b"A\r\n\xff")
+    assert broken.returncode == 2
+    assert broken.stdout == b""
+    assert broken.stderr.replace(b"\r\n", b"\n") == NOT_UTF8
+    assert b"Traceback" not in broken.stderr
 
 
 def test_cli_rejects_invalid_utf8_stdin(run_module_cli: RunModuleCli) -> None:
