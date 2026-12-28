@@ -71,6 +71,7 @@ Requires Python 3.10 or newer. Until the first release is on PyPI, install from 
 | `normalize_quotes(s)`, `normalize_apostrophes(s)` | Curly and typographic quotes to ASCII `"` and `'`. |
 | `nfc(s)` | Unicode NFC (composed form). |
 | `normalize(s, whitespace=True, quotes=True, keep_newlines=False)` | NFC, then quotes, then whitespace. |
+| `normalize_lines(records, *, quotes=True)` | Lazily cleans an iterable of single-line records, one for one. Empty records are kept and the returned strings contain no line ending, so line numbers still match the input. |
 
 `to_ascii` is the opposite direction of "deasciify" tools: it removes diacritics, it does not restore them.
 
@@ -86,10 +87,12 @@ python -m tr_normalize <command> ...
 | `lower`, `upper`, `title`, `casefold` | Case conversion |
 | `ascii` | Fold Turkish letters to ASCII |
 | `slug [--sep S] [--max-length N]` | Slug (one per input line when reading stdin) |
-| `clean [--keep-newlines] [--no-quotes]` | NFC, straight quotes, tidy whitespace |
+| `clean [--keep-newlines] [--no-quotes] [--lines]` | NFC, straight quotes, tidy whitespace. `--lines` cleans standard input one record per line without loading the whole file. |
 | `sort [-r] [-u]` | Sort lines in Turkish order, optionally reversed or de-duplicated |
 
 Output is always UTF-8. Exit status is `0`, or `2` for a usage error.
+
+`--keep-newlines` only keeps the paragraph layout: it drops blank lines at the edges and collapses runs of blank lines. `--lines` instead writes one output line per input record and flushes each line before reading the next record, so a huge file is never held in memory. On invalid UTF-8 it exits `2` and may already have written the records before the bad one.
 
 ## Examples
 
@@ -110,6 +113,18 @@ Sorting a file of city names (`examples/cities.txt`):
 ```sh
 tr-normalize sort < examples/cities.txt
 # Ağrı Çanakkale Çorum Iğdır Isparta İzmir Ordu Sivas Şanlıurfa Zonguldak (one per line)
+```
+
+Cleaning a record file without losing line numbers (`examples/records.txt`):
+
+```sh
+tr-normalize clean --lines < examples/records.txt
+```
+
+```text
+"İyi günler"
+
+çay
 ```
 
 ## How it works

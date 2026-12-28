@@ -71,6 +71,7 @@ Python 3.10 veya üstü gerekir. İlk sürüm PyPI'a çıkana kadar klonlanmış
 | `normalize_quotes(s)`, `normalize_apostrophes(s)` | Kıvrık ve tipografik tırnakları düz `"` ve `'` yapar. |
 | `nfc(s)` | Unicode NFC (birleşik biçim). |
 | `normalize(s, whitespace=True, quotes=True, keep_newlines=False)` | Önce NFC, sonra tırnaklar, sonra boşluklar. |
+| `normalize_lines(records, *, quotes=True)` | Tek satırlık kayıtlardan oluşan bir diziyi tembel ve bire bir temizler. Boş kayıtlar korunur; dönen dizgilerde satır sonu yoktur, böylece satır numaraları girdiyle eşleşmeye devam eder. |
 
 `to_ascii`, "deasciify" araçlarının tersi yöndedir: aksanları kaldırır, geri getirmez.
 
@@ -86,10 +87,12 @@ python -m tr_normalize <komut> ...
 | `lower`, `upper`, `title`, `casefold` | Harf büyüklüğü dönüşümü |
 | `ascii` | Türkçe harfleri ASCII'ye katlar |
 | `slug [--sep S] [--max-length N]` | Slug (standart girdide satır başına bir tane) |
-| `clean [--keep-newlines] [--no-quotes]` | NFC, düz tırnak, düzenli boşluk |
+| `clean [--keep-newlines] [--no-quotes] [--lines]` | NFC, düz tırnak, düzenli boşluk. `--lines` standart girdiyi dosyanın tamamını belleğe almadan kayıt başına bir satır olarak temizler. |
 | `sort [-r] [-u]` | Satırları Türkçe sıraya dizer; tersine çevirir veya tekrarları atar |
 
 Çıktı her zaman UTF-8'dir. Çıkış kodu `0`; kullanım hatasında `2`.
+
+`--keep-newlines` yalnızca paragraf biçimini korur: uçlardaki boşluk satırlarını atar ve boş satır dizilerini kısaltır. `--lines` ise bir kayıt başına bir çıktı satırı verir ve bir sonraki kaydı istemeden her satırı flush eder; böylece büyük dosya bellekte tutulmaz. Bozuk UTF-8'de kod `2` olur ve bozuk kayıttan önceki kayıtlar çıktıya yazılmış olabilir.
 
 ## Örnekler
 
@@ -110,6 +113,18 @@ ciglik-atan-soforun-gunu
 ```sh
 tr-normalize sort < examples/cities.txt
 # Ağrı Çanakkale Çorum Iğdır Isparta İzmir Ordu Sivas Şanlıurfa Zonguldak (her biri ayrı satırda)
+```
+
+Satır numaralarını kaybetmeden bir kayıt dosyasını temizlemek (`examples/records.txt`):
+
+```sh
+tr-normalize clean --lines < examples/records.txt
+```
+
+```text
+"İyi günler"
+
+çay
 ```
 
 ## Nasıl çalışır

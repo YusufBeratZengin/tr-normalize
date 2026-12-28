@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterable, Iterator
 
 __all__ = [
     "nfc",
     "normalize",
     "normalize_apostrophes",
+    "normalize_lines",
     "normalize_quotes",
     "normalize_whitespace",
 ]
@@ -78,3 +80,40 @@ def normalize(
     if whitespace:
         text = normalize_whitespace(text, keep_newlines=keep_newlines)
     return text
+
+
+def normalize_lines(lines: Iterable[str], *, quotes: bool = True) -> Iterator[str]:
+    """Clean each record of a line-oriented text file, lazily and one for one.
+
+    Every element of ``lines`` must be a single physical line.  One trailing
+    ``"\\r\\n"``, ``"\\n"`` or ``"\\r"`` is removed and the rest is passed to
+    :func:`normalize`; the line ending itself is never echoed back.  Records
+    that are empty or become empty stay in the output, so line numbers keep
+    matching the input.  ``quotes`` is forwarded to :func:`normalize`.
+
+    The iterable is consumed one record at a time and nothing is read before
+    the matching ``next()`` call, so files of any size can be streamed.  A
+    whole ``str``/``bytes`` source, or an element that is not ``str``, raises
+    :class:`TypeError`; a record with a line break left inside it raises
+    :class:`ValueError` instead of silently becoming two records.
+    """
+    if isinstance(lines, str | bytes):
+        raise TypeError(
+            f"normalize_lines() expects an iterable of str records, not {type(lines).__name__}; "
+            "use normalize() for a single text"
+        )
+    for record in lines:
+        if not isinstance(record, str):
+            raise TypeError(
+                f"each record must be str, got {type(record).__name__}; "
+                "decode bytes before passing them in"
+            )
+        if record.endswith("\r\n"):
+            record = record[:-2]
+        elif record.endswith(("\n", "\r")):
+            record = record[:-1]
+        if "\n" in record or "\r" in record:
+            raise ValueError(
+                "record contains a line break inside it; pass one physical line per item"
+            )
+        yield normalize(record, quotes=quotes)

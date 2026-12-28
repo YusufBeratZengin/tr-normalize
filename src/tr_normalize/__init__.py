@@ -10,6 +10,7 @@ from .text import (
     nfc,
     normalize,
     normalize_apostrophes,
+    normalize_lines,
     normalize_quotes,
     normalize_whitespace,
 )
@@ -22,6 +23,7 @@ __all__ = [
     "nfc",
     "normalize",
     "normalize_apostrophes",
+    "normalize_lines",
     "normalize_quotes",
     "normalize_whitespace",
     "to_ascii",
